@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sport-pose-metrics"
+version = "0.1.0"
+description = "Markerless movement-quality assessment from video using MediaPipe pose landmarks"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "YG" }]
+keywords = ["pose-estimation", "sports-science", "biomechanics", "mediapipe", "squat"]
+dependencies = [
+    "numpy>=1.23",
+    "pandas>=1.5",
+    "opencv-python>=4.8",
+    "mediapipe>=0.10.0",
+    "matplotlib>=3.7",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+spm = "spm.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/2345-4-jpj/sport-pose-metrics"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

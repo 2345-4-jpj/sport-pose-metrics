@@ -1,0 +1,112 @@
+version: 1
+
+# Every threshold here is a design decision, not a universal truth.
+# Change them deliberately and record why in docs/METHOD.md.
+#
+# Signal types
+#   joint_angle : three joints, angle at the middle one. Optional left/right pairs.
+#   tilt        : two joints, angle against the vertical or horizontal axis.
+#
+# Scoring
+#   target     : band that scores 100
+#   tolerance  : distance outside the band over which the score decays to 0
+#   weight     : relative weight inside the weighted session score
+
+movements:
+  squat:
+    label: "Squat"
+    primary: knee
+    reps:
+      up_threshold: 160
+      down_threshold: 100
+      smooth_frames: 5
+      min_rep_sec: 0.6
+      min_amplitude: 25
+    signals:
+      knee:
+        type: joint_angle
+        left: [hip_l, knee_l, ankle_l]
+        right: [hip_r, knee_r, ankle_r]
+      hip:
+        type: joint_angle
+        left: [shoulder_l, hip_l, knee_l]
+        right: [shoulder_r, hip_r, knee_r]
+      trunk:
+        type: tilt
+        axis: vertical
+        a: shoulder_mid
+        b: hip_mid
+    rubric:
+      depth:
+        label_zh: "下蹲深度"
+        metric: min_primary
+        target: [70, 105]
+        tolerance: 20
+        weight: 0.35
+      symmetry:
+        label_zh: "左右对称"
+        metric: symmetry_diff
+        target: [0, 8]
+        tolerance: 12
+        weight: 0.25
+      tempo:
+        label_zh: "离心控制"
+        metric: descent_sec
+        target: [0.6, 2.5]
+        tolerance: 1.2
+        weight: 0.20
+      posture:
+        label_zh: "躯干姿态"
+        metric: trunk_max
+        target: [5, 45]
+        tolerance: 20
+        weight: 0.20
+
+  pushup:
+    label: "Push-up"
+    primary: elbow
+    reps:
+      up_threshold: 160
+      down_threshold: 95
+      smooth_frames: 5
+      min_rep_sec: 0.5
+      min_amplitude: 35
+    signals:
+      elbow:
+        type: joint_angle
+        left: [shoulder_l, elbow_l, wrist_l]
+        right: [shoulder_r, elbow_r, wrist_r]
+      body:
+        type: tilt
+        axis: horizontal
+        a: shoulder_mid
+        b: ankle_mid
+      hip:
+        type: joint_angle
+        left: [shoulder_l, hip_l, knee_l]
+        right: [shoulder_r, hip_r, knee_r]
+    rubric:
+      depth:
+        label_zh: "下压深度"
+        metric: min_primary
+        target: [70, 100]
+        tolerance: 20
+        weight: 0.40
+      bodyline:
+        label_zh: "身体成线"
+        metric: body_min
+        target: [165, 180]
+        tolerance: 20
+        weight: 0.25
+      symmetry:
+        label_zh: "左右对称"
+        metric: symmetry_diff
+        target: [0, 8]
+        tolerance: 12
+        weight: 0.20
+      tempo:
+        label_zh: "节奏控制"
+        metric: rep_sec
+        target: [1.2, 6.0]
+        tolerance: 2.0
+        weight: 0.15
