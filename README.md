@@ -57,16 +57,33 @@ and reports enough raw data that a reviewer can disagree with the conclusions.
 
 ## Movements included
 
-| key | what it measures |
-|---|---|
-| `squat` | depth, symmetry, tempo, trunk lean (to parallel) |
-| `squat_deep` | same, full-depth barbell standard (below parallel) |
-| `pushup` | elbow depth, shoulder–hip–ankle body line, symmetry, tempo |
-| `badminton_smash` | swing range, elbow extension at contact, trunk–pelvis rotation, peak arm angular velocity, sequencing |
+| key | camera | what it measures |
+|---|---|---|
+| `squat` | side | depth, symmetry, tempo, trunk lean (to parallel) |
+| `squat_deep` | side | same, full-depth barbell standard (below parallel) |
+| `pushup` | side | elbow depth, shoulder–hip–ankle body line, symmetry, tempo |
+| `badminton_smash` | side or front 45° | swing range, elbow extension at contact, trunk–pelvis rotation, peak arm angular velocity, sequencing |
+| `squat_rear` | front or rear | knee valgus (frontal plane projection angle), pelvic obliquity, lateral lean, depth as normalised hip height |
+| `badminton_rear` | front or rear | wrist height above shoulder at contact, elbow extension, lateral trunk lean, swing speed |
+
+**The two camera positions are not interchangeable.** A side view cannot see knee
+valgus or pelvic obliquity; a rear view cannot see knee flexion or squat depth.
+The faces of the body are disjoint, so each movement declares the view it needs
+(`view: sagittal` or `view: frontal`) and the pipeline checks the footage against
+it, warning when they disagree:
+
+```
+WARNING: this movement expects a front or rear view, but the pelvis line points
+64 deg away from the image horizontal — the clip looks side-on, so knee valgus,
+pelvic obliquity and lateral lean are not measurable here
+```
+
+Without that check a mismatched pair silently scores zero, which looks like a
+result rather than a mistake.
 
 Every threshold lives in `configs/movements.yaml` and every one of them is a
-placeholder until it has been checked against real data. Two have already been
-corrected that way; the history is written in the comments next to them.
+placeholder until it has been checked against real data. Several have already
+been corrected that way; the history is written in the comments next to them.
 
 ## Install
 

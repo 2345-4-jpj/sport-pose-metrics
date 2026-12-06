@@ -213,3 +213,50 @@ carries more motion blur per frame, which degrades landmark accuracy further.
 
 Practical rule adopted by this project: **angles from 30 fps, velocities and
 sequencing from 60–120 fps or not at all.**
+
+## 10. Two camera positions, two disjoint sets of variables
+
+A single camera projects the body onto a plane. Which plane it sees is decided
+by where the camera stands, and that decision is not cosmetic: it selects which
+measurements exist at all.
+
+| | side view (sagittal) | front / rear view (frontal) |
+|---|---|---|
+| visible | knee flexion, hip flexion, elbow flexion, trunk forward lean | knee valgus, pelvic obliquity, lateral trunk lean, left-right symmetry |
+| invisible | knee valgus, pelvic obliquity | knee flexion, squat depth |
+| depth proxy | the joint angle itself | normalised hip height |
+
+Depth is the clearest example. A side view reads depth off the knee angle. A rear
+view cannot: the knee bends in a plane perpendicular to the image and the angle
+barely changes across a full squat. What a rear view does see is the pelvis
+dropping, so `squat_rear` uses the vertical distance from hip to ankle in units
+of torso length — a quantity that is invariant to camera direction because the
+vertical axis is the same from everywhere.
+
+**Frontal plane projection angle (FPPA).** The knee deviation from the hip-ankle
+line, projected onto the frontal plane, is the standard screening measure for
+dynamic knee valgus. It is defined only in that plane. Computing it from a side
+view does not produce a noisy version of the right answer — it produces a large
+number that is entirely an artefact of flexion being projected sideways. Measured
+here on a side-view squat clip, the FPPA median came out at 41.7 deg, which is
+not a valgus angle; it is the squat itself seen from the wrong side.
+
+**Hence the view check.** The pipeline estimates the camera direction from the
+pelvis line: seen from the front or back the hip line lies across the image
+(0 deg from horizontal), seen from the side it points into the screen (90 deg).
+Each movement declares the view it requires, and a mismatch produces a warning
+rather than a score. The check is crude — it assumes the subject is roughly
+upright and facing the camera or perpendicular to it — but it catches the exact
+failure that matters, because a silently wrong number is worse than no number.
+
+Measured on the same side-view squat clip:
+
+| movement config | primary signal | reps found | notes |
+|---|---|---|---|
+| `squat` | knee angle | 3 | correct for this view |
+| `squat_rear` | normalised hip height | 3 | same count; vertical displacement is view-invariant |
+| `squat_rear` frontal metrics | FPPA, pelvic tilt | — | warned as unusable; the score is withheld from interpretation |
+
+That the rep count agrees across both configs while the frontal metrics disagree
+is the point: some quantities survive a change of viewpoint and some do not, and
+the tool should say which is which instead of averaging over the difference.

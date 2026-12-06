@@ -67,6 +67,7 @@ def analyse(
 
     print("[3/5] detecting repetitions")
     rep_cfg = spec.get("reps", {})
+    max_rep = rep_cfg.get("max_rep_sec")
     reps = detect_reps(
         df,
         up_threshold=float(rep_cfg.get("up_threshold", 160)),
@@ -74,6 +75,7 @@ def analyse(
         smooth_frames=int(rep_cfg.get("smooth_frames", 5)),
         min_rep_sec=float(rep_cfg.get("min_rep_sec", 0.6)),
         min_amplitude=float(rep_cfg.get("min_amplitude", 25)),
+        max_rep_sec=float(max_rep) if max_rep is not None else None,
     )
     print(f"      {len(reps)} reps")
 
@@ -89,6 +91,54 @@ def analyse(
     measured_fps = (len(frames) / duration) if duration > 0 else None
     from .dynamics import sampling_note
 
+    # How much of the frame does the subject occupy? Broadcast footage puts the
+    # athlete in a small part of a wide shot, which costs landmark precision
+    # long before frame rate becomes the limiting factor.
+    height_fraction = None
+    frame_height = 0.0
+    try:
+        import cv2 as _cv2
+
+        _cap = _cv2.VideoCapture(str(video_path))
+        frame_height = float(_cap.get(_cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        _cap.release()
+    except Exception:
+        frame_height = 0.0
+    try:
+        fractions = []
+        for pose_frame in frames:
+            pixel = pose_frame.pixel or {}
+            if not pixel:
+                continue
+            ys = [float(p[1]) for p in pixel.values()]
+            span = max(ys) - min(ys)
+            if frame_height > 0:
+                fractions.append(span / frame_height)
+        if fractions:
+            height_fraction = float(sorted(fractions)[len(fractions) // 2])
+    except Exception:
+        height_fraction = None
+
+    warnings = []
+    if height_fraction is not None and height_fraction < 0.25:
+        warnings.append(
+            f"subject occupies only {height_fraction * 100:.0f}% of frame height — "
+            "too small for reliable landmark angles; film closer"
+        )
+    if measured_fps is not None and measured_fps < 45:
+        warnings.append(
+            f"{measured_fps:.0f} fps — angular velocities are under-estimated; "
+            "use 60-120 fps for striking movements"
+        )
+
+    # Does the camera sit where the movement config assumes it does?
+    from .dynamics import median_abs_heading, view_consistency
+
+    camera_heading = median_abs_heading(frames)
+    view_warning = view_consistency(spec.get("view"), camera_heading)
+    if view_warning:
+        warnings.append(view_warning)
+
     result = {
         "version": __version__,
         "movement": spec.get("key", spec.get("label", "movement")),
@@ -99,6 +149,10 @@ def analyse(
             "duration_sec": duration,
             "fps": measured_fps,
             "sampling_note": sampling_note(measured_fps),
+            "subject_height_fraction": height_fraction,
+            "declared_view": spec.get("view"),
+            "camera_heading_deg": camera_heading,
+            "validity_warnings": warnings,
             "primary_signal": spec.get("primary"),
             "has_dynamics": bool(spec.get("dynamics")),
         },
@@ -107,6 +161,8 @@ def analyse(
         "reps": scored,
     }
     print(f"      sampling: {result['meta']['sampling_note']}")
+    for warning in warnings:
+        print(f"      WARNING: {warning}")
 
     print("[5/5] writing outputs")
     write_json(out_dir / "report.json", result)

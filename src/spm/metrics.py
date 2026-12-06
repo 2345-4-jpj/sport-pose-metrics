@@ -7,7 +7,17 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from .angles import angle_at, tilt_from_horizontal, tilt_from_vertical, twist_deg
+from .angles import (
+    angle_at,
+    circular_range,
+    frontal_angle_from_horizontal,
+    frontal_deviation_deg,
+    relative_height,
+    tilt_from_horizontal,
+    tilt_from_vertical,
+    twist_deg,
+    unstable_wrap_frames,
+)
 
 
 def compute_signals(frames, spec: dict) -> pd.DataFrame:
@@ -54,6 +64,33 @@ def compute_signals(frames, spec: dict) -> pd.DataFrame:
                     row[sig_name] = float("nan")
                 else:
                     row[sig_name] = twist_deg(a_l, a_r, b_l, b_r)
+            elif kind == "frontal_tilt":
+                a = f.coords.get(sig["a"])
+                b = f.coords.get(sig["b"])
+                row[sig_name] = (
+                    float("nan")
+                    if a is None or b is None
+                    else frontal_angle_from_horizontal(a, b)
+                )
+            elif kind == "fppa":
+                for side, suffix in (("left", "_l"), ("right", "_r")):
+                    triple = sig.get(side)
+                    if not triple:
+                        continue
+                    pts = [f.coords.get(j) for j in triple]
+                    row[sig_name + suffix] = (
+                        float("nan")
+                        if any(p is None for p in pts)
+                        else frontal_deviation_deg(*pts)
+                    )
+            elif kind == "height_ratio":
+                upper = f.coords.get(sig["upper"])
+                lower = f.coords.get(sig["lower"])
+                ref_a, ref_b = (f.coords.get(j) for j in sig["ref"])
+                if any(p is None for p in (upper, lower, ref_a, ref_b)):
+                    row[sig_name] = float("nan")
+                else:
+                    row[sig_name] = relative_height(upper, lower, ref_a, ref_b)
             else:
                 raise ValueError(f"unknown signal type: {kind!r}")
         rows.append(row)
@@ -81,6 +118,7 @@ def detect_reps(
     smooth_frames: int = 5,
     min_rep_sec: float = 0.6,
     min_amplitude: float = 25.0,
+    max_rep_sec: float | None = None,
     primary: str = "primary",
 ) -> List[Dict[str, float]]:
     """Detect repetitions with a two-state hysteresis machine.
@@ -89,6 +127,11 @@ def detect_reps(
     rise back above ``up_threshold`` (top position) for a repetition to count.
     The gap between the two thresholds is the hysteresis band: it stops noise
     around a single threshold from producing phantom reps.
+
+    ``max_rep_sec`` rejects segments that are too long to be one repetition.
+    It exists because a real clip produced a 16.7 s "repetition": the arm went
+    down and only came back up 17 seconds later, and without an upper bound the
+    whole idle stretch was reported as one movement.
     """
     if primary not in df.columns or df.empty:
         return []
@@ -128,7 +171,12 @@ def detect_reps(
                 start = last_top
                 duration = float(times[i] - times[start])
                 peak = float(np.nanmax(values[start : i + 1]))
-                if duration >= min_rep_sec and (peak - bottom_v) >= min_amplitude:
+                long_enough = duration <= max_rep_sec if max_rep_sec else True
+                if (
+                    duration >= min_rep_sec
+                    and long_enough
+                    and (peak - bottom_v) >= min_amplitude
+                ):
                     reps.append(
                         {
                             "rep": len(reps) + 1,
@@ -168,10 +216,21 @@ def rep_metrics(df: pd.DataFrame, rep: dict, spec: dict) -> Dict[str, float]:
             out["symmetry_diff"] = float((seg[left] - seg[right]).abs().mean())
         if sig_name in seg.columns:
             vals = seg[sig_name].astype(float)
+            sig_type = (spec["signals"].get(sig_name) or {}).get("type", "joint_angle")
             out[f"{sig_name}_min"] = float(vals.min())
             out[f"{sig_name}_max"] = float(vals.max())
             out[f"{sig_name}_mean"] = float(vals.mean())
-            out[f"{sig_name}_rom"] = float(vals.max() - vals.min())
+            if sig_type == "twist":
+                # max - min is undefined on a circle; use the circular range and
+                # report how often the heading estimate flipped
+                out[f"{sig_name}_rom"] = circular_range(vals.dropna())
+                wraps = unstable_wrap_frames(vals.dropna())
+                out[f"{sig_name}_unstable_frames"] = float(wraps)
+                out[f"{sig_name}_reliable"] = (
+                    1.0 if wraps <= max(2, 0.02 * len(vals)) else 0.0
+                )
+            else:
+                out[f"{sig_name}_rom"] = float(vals.max() - vals.min())
 
     out["descent_sec"] = float(rep["bottom_time"] - rep["start_time"])
     out["ascent_sec"] = float(rep["end_time"] - rep["bottom_time"])
@@ -187,7 +246,11 @@ def rep_metrics(df: pd.DataFrame, rep: dict, spec: dict) -> Dict[str, float]:
         for joint in joints:
             peak = peak_velocity(seg, joint)
             if peak["value"] is not None:
-                out[f"{joint}_peak_vel"] = peak["value"]
+                # speed is direction-free: a left-handed swing is not a bad one.
+                # The signed value is kept separately for anyone who wants the
+                # direction, but the rubric compares magnitudes.
+                out[f"{joint}_peak_vel"] = abs(peak["value"])
+                out[f"{joint}_peak_vel_signed"] = peak["value"]
                 out[f"{joint}_peak_vel_t"] = peak["time"]
                 peaks[joint] = peak["time"]
         if len(peaks) >= 2:

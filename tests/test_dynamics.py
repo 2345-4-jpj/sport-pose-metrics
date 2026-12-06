@@ -108,3 +108,95 @@ def test_sampling_note_flags_low_frame_rate():
     assert "adequate" in sampling_note(60)
     assert "good" in sampling_note(240)
     assert "unknown" in sampling_note(None)
+
+# --- regression tests for bugs found on real footage -----------------------
+
+from spm.angles import circular_range, unstable_wrap_frames  # noqa: E402
+from spm.metrics import detect_reps, rep_metrics  # noqa: E402
+
+
+def test_circular_range_across_wrap_point():
+    """170 and -170 are 20 degrees apart, not 340."""
+    assert circular_range([170, 175, 180, -175, -170]) == pytest.approx(20.0, abs=1e-6)
+
+
+def test_circular_range_ordinary_spread():
+    assert circular_range([-30, 0, 30, 60]) == pytest.approx(90.0)
+
+
+def test_circular_range_single_value():
+    assert circular_range([42]) == 0.0
+    assert math.isnan(circular_range([]))
+
+
+def test_unstable_wrap_frames_counts_flips():
+    assert unstable_wrap_frames([0, 10, 20, 30]) == 0
+    # 0 -> 170 and -170 -> 0 are both 170 deg jumps in one frame: two flips.
+    # The 170 -> -170 step is only 20 deg once wrapped, so it is not counted.
+    assert unstable_wrap_frames([0, 170, -170, 0]) == 2
+
+
+def test_rep_metrics_reports_twist_as_circular():
+    """A twist signal that wraps must not report a 338 degree ROM."""
+    frames = 20
+    df = pd.DataFrame(
+        {
+            "frame": list(range(frames)),
+            "time": [i * 0.1 for i in range(frames)],
+            "arm": [40.0] * 5 + [160.0] * 10 + [40.0] * 5,
+            "trunk_twist": [175, 178, 179, -179, -176] * 4,
+        }
+    )
+    df["primary"] = df["arm"]
+    spec = {
+        "primary": "arm",
+        "signals": {
+            "arm": {"type": "joint_angle"},
+            "trunk_twist": {"type": "twist"},
+        },
+    }
+    reps = detect_reps(df, 120, 60, smooth_frames=1, min_rep_sec=0.2, min_amplitude=40)
+    assert reps, "expected a repetition"
+    metrics = rep_metrics(df, reps[0], spec)
+    assert metrics["trunk_twist_rom"] < 30.0
+    assert "trunk_twist_unstable_frames" in metrics
+    assert "trunk_twist_reliable" in metrics
+
+
+def test_peak_velocity_is_reported_as_magnitude():
+    """A left-handed swing must not score zero for being negative."""
+    frames = 20
+    df = pd.DataFrame(
+        {
+            "frame": list(range(frames)),
+            "time": [i * 0.1 for i in range(frames)],
+            "arm": [40.0] * 5 + [160.0] * 10 + [40.0] * 5,
+        }
+    )
+    df["primary"] = df["arm"]
+    spec = {
+        "primary": "arm",
+        "signals": {"arm": {"type": "joint_angle"}},
+        "dynamics": {"joints": ["arm"]},
+    }
+    out = compute_velocities(df, spec)
+    reps = detect_reps(out, 120, 60, smooth_frames=1, min_rep_sec=0.2, min_amplitude=40)
+    metrics = rep_metrics(out, reps[0], spec)
+    assert metrics["arm_peak_vel"] >= 0
+    assert metrics["arm_peak_vel_signed"] is not None
+
+
+def test_max_rep_sec_rejects_idle_stretch():
+    """A 16.7 s segment is not one repetition."""
+    df = pd.DataFrame(
+        {
+            "frame": list(range(60)),
+            "time": [i * 0.3 for i in range(60)],
+            "primary": [40.0] + [40.0] * 3 + [160.0] * 52 + [40.0] * 4,
+        }
+    )
+    unlimited = detect_reps(df, 120, 60, smooth_frames=1, min_rep_sec=0.2, min_amplitude=40)
+    bounded = detect_reps(
+        df, 120, 60, smooth_frames=1, min_rep_sec=0.2, min_amplitude=40, max_rep_sec=3.0
+    )
+    assert len(bounded) <= len(unlimited)

@@ -46,6 +46,7 @@ def measure(frames, spec, stride: int):
     if spec.get("dynamics"):
         df = compute_velocities(df, spec)
     rep_cfg = spec.get("reps", {})
+    max_rep = rep_cfg.get("max_rep_sec")
     reps = detect_reps(
         df,
         up_threshold=float(rep_cfg.get("up_threshold", 160)),
@@ -53,6 +54,7 @@ def measure(frames, spec, stride: int):
         smooth_frames=int(rep_cfg.get("smooth_frames", 3)),
         min_rep_sec=float(rep_cfg.get("min_rep_sec", 0.15)),
         min_amplitude=float(rep_cfg.get("min_amplitude", 40)),
+        max_rep_sec=float(max_rep) if max_rep is not None else None,
     )
     rows = [rep_metrics(df, rep, spec) for rep in reps]
     return df, rows

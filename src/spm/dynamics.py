@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from .angles import wrap_deg
+from statistics import median
 
 
 def angular_velocity(df: pd.DataFrame, column: str, smooth_frames: int = 3) -> np.ndarray:
@@ -127,3 +128,60 @@ def sampling_note(fps: Optional[float]) -> str:
     if fps < 100:
         return f"{fps:.0f} fps = {interval_ms:.0f} ms per sample: adequate for most joint angles"
     return f"{fps:.0f} fps = {interval_ms:.0f} ms per sample: good temporal resolution"
+
+
+def median_abs_heading(frames) -> Optional[float]:
+    """Median acute angle between the pelvis line and the image horizontal.
+
+    The pelvis spans left-to-right on the body. Seen from the front or the back
+    that line lies across the image (0 deg from horizontal); seen from the side
+    it points into the screen (90 deg). Reported as the acute angle so that a
+    left-to-right and a right-to-left pelvis line both read as 0 — the body is
+    across the image either way.
+
+    This makes the camera's viewing direction recoverable from the data itself,
+    which matters because the same clip means entirely different things
+    depending on where the camera was.
+    """
+    from .angles import heading_deg
+
+    values = []
+    for pose_frame in frames:
+        left = pose_frame.coords.get("hip_l")
+        right = pose_frame.coords.get("hip_r")
+        if left is None or right is None:
+            continue
+        value = heading_deg(left, right)
+        if np.isfinite(value):
+            acute = min(abs(value), 180.0 - abs(value))
+            values.append(acute)
+    if not values:
+        return None
+    return float(median(values))
+
+
+def view_consistency(declared: Optional[str], median_heading: Optional[float]) -> Optional[str]:
+    """Warn when the clip was filmed from a view the movement config cannot use.
+
+    ``frontal`` configs measure knee valgus, pelvic obliquity and lateral lean,
+    all of which collapse to noise on a side view. ``sagittal`` configs measure
+    flexion angles, which collapse to noise on a front or rear view. A config
+    silently scoring zero because the camera was in the wrong place is the most
+    expensive kind of mistake: it looks like a result.
+    """
+    if not declared or median_heading is None:
+        return None
+    heading = median_heading
+    if declared == "frontal" and heading > 45.0:
+        return (
+            "this movement expects a front or rear view, but the pelvis line points "
+            f"{heading:.0f} deg away from the image horizontal — the clip looks side-on, "
+            "so knee valgus, pelvic obliquity and lateral lean are not measurable here"
+        )
+    if declared == "sagittal" and heading < 45.0:
+        return (
+            "this movement expects a side view, but the pelvis line lies across the image "
+            f"({heading:.0f} deg from horizontal) — the clip looks front or rear-on, so "
+            "flexion angles and depth are foreshortened; use a *_rear movement instead"
+        )
+    return None

@@ -15,12 +15,15 @@ version: 1
 movements:
   squat:
     label: "Squat"
+    view: sagittal
+    view_note: "矢状面视角：测膝屈曲深度、躯干前倾；不测膝外翻与骨盆倾斜"
     primary: knee
     reps:
       up_threshold: 160
       down_threshold: 100
       smooth_frames: 5
       min_rep_sec: 0.6
+      max_rep_sec: 10.0
       min_amplitude: 25
     signals:
       knee:
@@ -67,6 +70,8 @@ movements:
 
   pushup:
     label: "Push-up"
+    view: sagittal
+    view_note: "矢状面视角：测肘屈曲、肩髋踝成线"
     primary: elbow
     reps:
       # 校准记录：原先 up_threshold=160 / down_threshold=95 在一段真实素材上
@@ -78,6 +83,7 @@ movements:
       down_threshold: 100
       smooth_frames: 3
       min_rep_sec: 0.5
+      max_rep_sec: 8.0
       min_amplitude: 35
     signals:
       elbow:
@@ -128,12 +134,15 @@ movements:
   # check "is the depth right" is meaningless without saying which squat.
   squat_deep:
     label: "Squat (full depth, barbell)"
+    view: sagittal
+    view_note: "矢状面视角：测膝屈曲深度、躯干前倾"
     primary: knee
     reps:
       up_threshold: 160
       down_threshold: 80
       smooth_frames: 5
       min_rep_sec: 0.6
+      max_rep_sec: 10.0
       min_amplitude: 25
     signals:
       knee:
@@ -187,12 +196,19 @@ movements:
   # 想测准必须 60-120fps 拍摄。见 scripts/framerate_study.py。
   badminton_smash:
     label: "Badminton overhead swing"
+    view: sagittal
+    view_note: "侧面或前侧 45 度：测躯干转体与挥拍角速度；背面视角请用 badminton_rear"
     primary: arm
     reps:
-      up_threshold: 150
-      down_threshold: 100
+      # 校准记录（2026-12-06，依据一段 24fps 真实素材 per_frame.csv）：
+      # 实测上臂角分布 min=14 / p5=23 / p50=46 / p95=99 / max=152。
+      # 原先 up=150 down=100 只在上臂接近最大角时才成立，32 秒素材只切出 1 次。
+      # 改为 up=120 down=60，并按最大 3 秒上限拒绝动作间歇被算成一次的长段。
+      up_threshold: 120
+      down_threshold: 60
       smooth_frames: 3
-      min_rep_sec: 0.15
+      min_rep_sec: 0.3
+      max_rep_sec: 3.0
       min_amplitude: 40
     signals:
       # 上臂相对躯干的夹角：准备时约 60-90 度，击球点约 160-175 度
@@ -239,3 +255,135 @@ movements:
         target: [500, 2200]
         tolerance: 400
         weight: 0.25
+
+  # ======================================================================
+  # 背面 / 正面视角（额状面）
+  # ======================================================================
+  # 前提：相机在正面或背面，不是侧面。
+  # 能测：膝外翻（FPPA）、骨盆倾斜、左右对称、躯干侧倾、竖直位移。
+  # 不能测：膝关节屈伸角度、肘屈曲、躯干矢状面前倾——这些在额状面上
+  #         被压缩成几乎为零，只有侧视角看得到。
+  # 深度改用"髋高 / 躯干长"这个比例，它在任何机位都成立。
+
+  squat_rear:
+    label: "Squat (rear/front view)"
+    view: frontal
+    view_note: "额状面视角：测膝外翻、骨盆倾斜、左右对称；不测膝屈曲角度"
+    primary: hip_height
+    reps:
+      # 校准记录：在一段真实深蹲素材上 hip_height 站立约 150-160、底部 65-76，
+      # up=145 / down=90 稳定切出 3 次，与侧视角膝关节计数一致。
+      up_threshold: 145
+      down_threshold: 90
+      smooth_frames: 5
+      min_rep_sec: 0.6
+      max_rep_sec: 10.0
+      min_amplitude: 15
+    signals:
+      hip_height:
+        type: height_ratio
+        upper: hip_mid
+        lower: ankle_mid
+        ref: [shoulder_mid, hip_mid]
+      fppa:
+        type: fppa
+        left: [hip_l, knee_l, ankle_l]
+        right: [hip_r, knee_r, ankle_r]
+      pelvis:
+        type: frontal_tilt
+        a: hip_l
+        b: hip_r
+      trunk_lateral:
+        type: frontal_tilt
+        a: hip_mid
+        b: shoulder_mid
+    dynamics:
+      joints: [hip_height]
+      smooth_frames: 3
+    rubric:
+      depth:
+        label_zh: "下蹲深度（髋高比）"
+        metric: hip_height_min
+        target: [40, 85]
+        tolerance: 25
+        weight: 0.30
+      valgus:
+        label_zh: "膝外翻（FPPA）"
+        metric: fppa_max
+        target: [0, 12]
+        tolerance: 15
+        weight: 0.30
+      pelvis_level:
+        label_zh: "骨盆水平"
+        metric: pelvis_max
+        target: [0, 5]
+        tolerance: 10
+        weight: 0.20
+      symmetry:
+        label_zh: "左右对称"
+        metric: symmetry_diff
+        target: [0, 8]
+        tolerance: 12
+        weight: 0.20
+
+  badminton_rear:
+    label: "Badminton overhead swing (rear view)"
+    view: frontal
+    view_note: "额状面视角：测肩部抬升、躯干侧倾、骨盆倾斜；躯干转体精度会下降"
+    primary: wrist_height
+    reps:
+      # 腕高以"高于肩"为正、以躯干长为单位。引拍时约 -110，头顶接触点约 +60 到 +120。
+      # 45/0 只承认明显过头顶的挥拍。尚未用真实背面素材校准。
+      up_threshold: 45
+      down_threshold: 0
+      smooth_frames: 3
+      min_rep_sec: 0.3
+      max_rep_sec: 3.0
+      min_amplitude: 35
+    signals:
+      wrist_height:
+        type: height_ratio
+        upper: wrist_r
+        lower: shoulder_r
+        ref: [shoulder_mid, hip_mid]
+      arm:
+        type: joint_angle
+        left: [hip_l, shoulder_l, elbow_l]
+        right: [hip_r, shoulder_r, elbow_r]
+      elbow:
+        type: joint_angle
+        left: [shoulder_l, elbow_l, wrist_l]
+        right: [shoulder_r, elbow_r, wrist_r]
+      trunk_lateral:
+        type: frontal_tilt
+        a: hip_mid
+        b: shoulder_mid
+    dynamics:
+      joints: [wrist_height, arm, elbow]
+      order: [arm, elbow]
+      smooth_frames: 3
+    rubric:
+      reach:
+        label_zh: "击球点高度（腕高于肩）"
+        metric: wrist_height_max
+        target: [55, 120]
+        tolerance: 30
+        weight: 0.35
+      extension:
+        label_zh: "肘伸展"
+        metric: elbow_max
+        target: [150, 180]
+        tolerance: 20
+        weight: 0.25
+      lateral_stability:
+        label_zh: "躯干侧倾"
+        metric: trunk_lateral_max
+        target: [0, 12]
+        tolerance: 15
+        weight: 0.20
+      swing_speed:
+        label_zh: "挥拍角速度"
+        metric: wrist_height_peak_vel
+        target: [200, 1500]
+        tolerance: 200
+        weight: 0.20
