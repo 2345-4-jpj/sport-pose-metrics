@@ -226,9 +226,16 @@ movements:
         type: twist
         a: [hip_l, hip_r]
         b: [shoulder_l, shoulder_r]
+      knee:
+        type: joint_angle
+        left: [hip_l, knee_l, ankle_l]
+        right: [hip_r, knee_r, ankle_r]
+      pelvis_rot:
+        type: heading
+        a: [hip_l, hip_r]
     dynamics:
-      joints: [trunk_twist, arm, elbow]
-      order: [trunk_twist, arm, elbow]
+      joints: [knee, pelvis_rot, trunk_twist, arm, elbow]
+      order: [knee, pelvis_rot, trunk_twist, arm, elbow]
       smooth_frames: 3
     rubric:
       swing_range:

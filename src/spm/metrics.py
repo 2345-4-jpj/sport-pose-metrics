@@ -10,6 +10,7 @@ import pandas as pd
 from .angles import (
     angle_at,
     circular_range,
+    heading_deg,
     frontal_angle_from_horizontal,
     frontal_deviation_deg,
     relative_height,
@@ -57,6 +58,12 @@ def compute_signals(frames, spec: dict) -> pd.DataFrame:
                         if axis == "vertical"
                         else tilt_from_horizontal(a, b)
                     )
+            elif kind == "heading":
+                a_l, a_r = (f.coords.get(j) for j in sig["a"])
+                if a_l is None or a_r is None:
+                    row[sig_name] = float("nan")
+                else:
+                    row[sig_name] = heading_deg(a_l, a_r)
             elif kind == "twist":
                 a_l, a_r = (f.coords.get(j) for j in sig["a"])
                 b_l, b_r = (f.coords.get(j) for j in sig["b"])

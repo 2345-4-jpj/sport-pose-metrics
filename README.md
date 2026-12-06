@@ -181,3 +181,58 @@ and are **not** a clinical or diagnostic assessment.
 ## License
 
 MIT 鈥?see [`LICENSE`](LICENSE).
+
+## Load path and power flow
+
+Two analyses answer the question "where does the force go", from opposite ends.
+
+**`scripts/load_transfer.py` — lever arms.** For a movement supported at fixed
+contacts (push-up, squat, plank), each joint is levered against the support that
+loads it: the left arm and left leg against the left hand or foot, the right
+against the right, the trunk against the midpoint. The reported quantity is the
+horizontal distance from the joint to that support's vertical line, in torso
+lengths. Force is a constant in this comparison, so the moment about a joint
+changes only because the lever arm changes — which makes the transfer of load
+across a joint a purely geometric, exactly measurable event. Outputs a coloured
+video, a two-panel chart (lever arms and each joint's share), and a Markdown/HTML
+report.
+
+**`scripts/power_flow.py` — angular speed.** For a striking movement
+(badminton, throwing, kicking) the levers are the wrong model: the athlete's feet
+move constantly, so a changing lever arm means "the player moved", not "the load
+moved". What transfers in a strike is rotation. This script colours four limbs,
+the pelvis and the trunk by the angular speed of the joint driving each segment,
+and reports the order in which those segments peak.
+
+Both set `--contacts` / `--explain` style options and both write their numbers to
+a report rather than onto the video, because a clip covered in labels is harder
+to read than the movement itself.
+
+### Limits, stated up front
+
+- Lever arms assume the support force is vertical and the movement is
+  quasi-static. Fine for a slow push-up, wrong for a fast strike.
+- Above the hip in a two-support stance both reactions act and partly cancel, so
+  the trunk figure is a distance to one reference line, not a net moment.
+- Angular speed is not muscle force, and the racket is not tracked: if the
+  `--racket` overlay is enabled it is an extrapolation of the forearm.
+- Broadcast footage with a small subject defeats all of this. If the athlete is
+  under about a quarter of the frame height, landmark error dominates every
+  quantity below and the correct response is to film closer, not to tune
+  parameters.
+
+### Pose backend
+
+`extract_pose` uses MediaPipe's legacy 33-landmark front end. The Tasks API
+(`PoseLandmarker`) would give better landmarks on crowded frames, but on Windows
+it resolves `model_asset_path` against its own package directory and refuses
+absolute paths, so it could not be loaded in this environment. RTMPose was
+evaluated and its weight host was unreachable. Complexity levels 0, 1 and 2 were
+compared on the same clip and agreed within 10 px, so the remaining error is a
+property of the footage, not of the checkpoint. If you want the Tasks backend,
+download the model and patch `_model_path_for_mediapipe` appropriately:
+
+```
+https://storage.googleapis.com/mediapipe-models/pose_landmarker/
+pose_landmarker_full/float16/latest/pose_landmarker_full.task
+```

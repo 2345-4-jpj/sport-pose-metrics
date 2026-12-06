@@ -87,6 +87,7 @@ def extract_pose(
     model_complexity: int = 1,
     min_detection_confidence: float = 0.5,
     min_tracking_confidence: float = 0.5,
+    smooth_landmarks: bool = True,
     progress: bool = True,
     max_frames: Optional[int] = None,
 ) -> List[PoseFrame]:
@@ -113,7 +114,7 @@ def extract_pose(
     with mp_pose.Pose(
         static_image_mode=False,
         model_complexity=model_complexity,
-        smooth_landmarks=True,
+        smooth_landmarks=smooth_landmarks,
         min_detection_confidence=min_detection_confidence,
         min_tracking_confidence=min_tracking_confidence,
     ) as pose:

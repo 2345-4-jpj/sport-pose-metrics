@@ -26,3 +26,7 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Pose model weights (downloaded, not tracked)
+models/*.task
+
