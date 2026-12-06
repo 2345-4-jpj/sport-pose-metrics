@@ -44,8 +44,29 @@ and reports enough raw data that a reviewer can disagree with the conclusions.
   target bands with tolerances and weights in `configs/movements.yaml`.
 - **Auditable outputs.** Per-frame table, per-rep table, JSON, Markdown report,
   annotated video, signal plot.
-- **Testable core.** Geometry, segmentation and scoring are pure NumPy/pandas and
-  unit tested without a camera, a video file, or MediaPipe installed.
+- **Angular velocity and kinetic-chain sequencing.** For striking movements the
+  angle is not the point — the rate of change and the *order* of joint peaks is.
+  `dynamics` in the config adds peak angular velocity per joint plus a
+  proximal-to-distal check (pelvis → trunk → arm → forearm).
+- **Frame-rate sensitivity study.** `scripts/framerate_study.py` re-runs the whole
+  measurement chain at 1/N of the capture rate and reports how much the numbers
+  move. On a squat clip, dropping 30 → 7.5 fps changed measured peak knee angular
+  velocity by **−34%** while the measured depth changed by **0.2°**.
+- **Testable core.** Geometry, segmentation, scoring and dynamics are pure
+  NumPy/pandas and unit tested without a camera, a video file, or MediaPipe installed.
+
+## Movements included
+
+| key | what it measures |
+|---|---|
+| `squat` | depth, symmetry, tempo, trunk lean (to parallel) |
+| `squat_deep` | same, full-depth barbell standard (below parallel) |
+| `pushup` | elbow depth, shoulder–hip–ankle body line, symmetry, tempo |
+| `badminton_smash` | swing range, elbow extension at contact, trunk–pelvis rotation, peak arm angular velocity, sequencing |
+
+Every threshold lives in `configs/movements.yaml` and every one of them is a
+placeholder until it has been checked against real data. Two have already been
+corrected that way; the history is written in the comments next to them.
 
 ## Install
 

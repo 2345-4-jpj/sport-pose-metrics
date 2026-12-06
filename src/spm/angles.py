@@ -55,3 +55,40 @@ def tilt_from_horizontal(a, b) -> float:
 def midpoint(a, b):
     """Component-wise midpoint of two points."""
     return (np.asarray(a, dtype=float) + np.asarray(b, dtype=float)) / 2.0
+
+
+def wrap_deg(x):
+    """Wrap an angle in degrees to (-180, 180]."""
+    return (np.asarray(x, dtype=float) + 180.0) % 360.0 - 180.0
+
+
+def heading_deg(left, right) -> float:
+    """Heading of the segment ``left -> right`` in the horizontal plane.
+
+    Uses the x and z components, i.e. the plane a camera looks across. The
+    result is the segment's yaw: 0 deg points along +x, 90 deg along +z.
+    This is what makes trunk and pelvis rotation measurable at all — a single
+    camera cannot see rotation about the vertical axis from 2D coordinates,
+    but the 3D world landmarks expose it as a change of heading.
+    """
+    v = np.asarray(right, dtype=float) - np.asarray(left, dtype=float)
+    if v.size < 3:
+        return float("nan")
+    if float(np.hypot(v[0], v[2])) < _EPS:
+        return float("nan")
+    return float(np.degrees(np.arctan2(v[2], v[0])))
+
+
+def twist_deg(a_left, a_right, b_left, b_right) -> float:
+    """Signed rotation of segment ``b`` relative to segment ``a``, in degrees.
+
+    For a trunk twist pass the pelvis as ``a`` and the shoulders as ``b``:
+    the result is how far the thorax has rotated about the vertical axis
+    relative to the pelvis, which is the standard way to describe trunk
+    rotation in throwing and striking movements.
+    """
+    ha = heading_deg(a_left, a_right)
+    hb = heading_deg(b_left, b_right)
+    if np.isnan(ha) or np.isnan(hb):
+        return float("nan")
+    return float(wrap_deg(hb - ha))

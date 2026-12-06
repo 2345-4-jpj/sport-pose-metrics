@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from .angles import angle_at, tilt_from_horizontal, tilt_from_vertical
+from .angles import angle_at, tilt_from_horizontal, tilt_from_vertical, twist_deg
 
 
 def compute_signals(frames, spec: dict) -> pd.DataFrame:
@@ -47,6 +47,13 @@ def compute_signals(frames, spec: dict) -> pd.DataFrame:
                         if axis == "vertical"
                         else tilt_from_horizontal(a, b)
                     )
+            elif kind == "twist":
+                a_l, a_r = (f.coords.get(j) for j in sig["a"])
+                b_l, b_r = (f.coords.get(j) for j in sig["b"])
+                if any(p is None for p in (a_l, a_r, b_l, b_r)):
+                    row[sig_name] = float("nan")
+                else:
+                    row[sig_name] = twist_deg(a_l, a_r, b_l, b_r)
             else:
                 raise ValueError(f"unknown signal type: {kind!r}")
         rows.append(row)
@@ -164,8 +171,33 @@ def rep_metrics(df: pd.DataFrame, rep: dict, spec: dict) -> Dict[str, float]:
             out[f"{sig_name}_min"] = float(vals.min())
             out[f"{sig_name}_max"] = float(vals.max())
             out[f"{sig_name}_mean"] = float(vals.mean())
+            out[f"{sig_name}_rom"] = float(vals.max() - vals.min())
 
     out["descent_sec"] = float(rep["bottom_time"] - rep["start_time"])
     out["ascent_sec"] = float(rep["end_time"] - rep["bottom_time"])
     out["rep_sec"] = float(rep["end_time"] - rep["start_time"])
+
+    # --- dynamics: peak angular velocity and kinetic-chain sequencing ------
+    dynamics = spec.get("dynamics") or {}
+    joints = dynamics.get("joints") or []
+    if joints:
+        from .dynamics import peak_velocity, sequencing
+
+        peaks = {}
+        for joint in joints:
+            peak = peak_velocity(seg, joint)
+            if peak["value"] is not None:
+                out[f"{joint}_peak_vel"] = peak["value"]
+                out[f"{joint}_peak_vel_t"] = peak["time"]
+                peaks[joint] = peak["time"]
+        if len(peaks) >= 2:
+            seq = sequencing(peaks, dynamics.get("order"))
+            out["seq_span_ms"] = seq["span_ms"]
+            out["seq_order"] = ">".join(seq["order"])
+            out["seq_proximal_to_distal"] = (
+                1.0 if seq["proximal_to_distal"] else 0.0
+            ) if seq["proximal_to_distal"] is not None else float("nan")
+            for joint, lag in seq["lags_ms"].items():
+                out[f"{joint}_lag_ms"] = lag
+
     return out

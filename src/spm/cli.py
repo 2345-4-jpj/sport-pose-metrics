@@ -56,6 +56,11 @@ def analyse(
 
     print("[2/5] computing joint-angle signals")
     df = compute_signals(frames, spec)
+    if spec.get("dynamics"):
+        from .dynamics import compute_velocities
+
+        df = compute_velocities(df, spec)
+        print("      angular velocities added")
     write_frame_csv(out_dir / "per_frame.csv", df)
     if save_landmarks:
         write_frame_csv(out_dir / "landmarks.csv", frames_to_dataframe(frames))
@@ -81,6 +86,9 @@ def analyse(
     session_score = score_session([s["rubric"] for s in scored])
 
     duration = float(df["time"].max()) if not df.empty else 0.0
+    measured_fps = (len(frames) / duration) if duration > 0 else None
+    from .dynamics import sampling_note
+
     result = {
         "version": __version__,
         "movement": spec.get("key", spec.get("label", "movement")),
@@ -89,13 +97,16 @@ def analyse(
             "video": str(video_path),
             "frames_analysed": len(frames),
             "duration_sec": duration,
-            "fps": (len(frames) / duration) if duration > 0 else None,
+            "fps": measured_fps,
+            "sampling_note": sampling_note(measured_fps),
             "primary_signal": spec.get("primary"),
+            "has_dynamics": bool(spec.get("dynamics")),
         },
         "rep_count": len(scored),
         "session_score": session_score,
         "reps": scored,
     }
+    print(f"      sampling: {result['meta']['sampling_note']}")
 
     print("[5/5] writing outputs")
     write_json(out_dir / "report.json", result)

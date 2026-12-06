@@ -160,3 +160,56 @@ These are stated plainly because they define what the tool may be used to claim.
 
 This ordering (measure reliability first, then tune) is what separates a tool from a
 measurement instrument.
+
+## 9. Angular velocity, sequencing, and what frame rate destroys
+
+For a cyclic movement such as a squat the joint angles carry most of the
+information. For a striking movement such as an overhead badminton swing they do
+not: the interesting quantities are how fast each segment turned and in what
+order. `src/spm/dynamics.py` adds both.
+
+**Angular velocity** is a first difference of the angle signal divided by the
+sample interval, smoothed with a short centred window. Differences are wrapped to
+(−180, 180] so that a circular signal (trunk twist) crossing the wrap point does
+not register as a 350° jump.
+
+**Sequencing** takes the timestamp of each joint's peak angular velocity and sorts
+them. In a well-executed overhead strike the peaks arrive proximal to distal —
+pelvis, trunk, upper arm, forearm. An inverted order, or a set of peaks that land
+within one sample of each other, is the signature of the arm doing work the trunk
+should have done. The report gives the observed order, the span from first to last
+peak, and each joint's lag behind the first.
+
+**Trunk twist** is measured as the change in heading between the pelvis segment
+and the shoulder segment in the horizontal plane. This is the one measurement that
+genuinely requires 3D landmarks: from 2D image coordinates a rotation about the
+vertical axis is almost invisible, which is why a single side-view camera cannot
+see trunk rotation at all.
+
+### Measured frame-rate sensitivity
+
+`scripts/framerate_study.py` extracts the pose track once at full rate, then
+re-runs the measurement chain on every N-th frame while keeping the real
+timestamps. On the 30 fps squat clip in `videos/`:
+
+| effective fps | sample interval | depth (min knee angle) | peak knee angular velocity | sequencing span |
+|---|---|---|---|---|
+| 30.1 | 33 ms | 58.5° | 266.6 °/s | 111 ms |
+| 15.0 | 66 ms | 58.6° | 226.0 °/s (−15.2%) | 89 ms |
+| 7.5  | 133 ms | 58.6° | 176.9 °/s (−33.6%) | 489 ms |
+
+Two conclusions follow, and they are the reason this section exists:
+
+1. **Static angles survive low frame rates; rates do not.** Depth moved by 0.2°,
+   peak velocity lost a third of its value. Any study that reports angular
+   velocity must state its frame rate, and any comparison between two clips must
+   use the same one.
+2. **Timing is the first thing to break.** The sequencing span went from 111 ms to
+   489 ms — a four-fold error in the quantity that describes coordination.
+
+These numbers are a *lower bound* on the error: the simulation resamples an
+already-captured track, whereas a camera genuinely recording at 30 fps also
+carries more motion blur per frame, which degrades landmark accuracy further.
+
+Practical rule adopted by this project: **angles from 30 fps, velocities and
+sequencing from 60–120 fps or not at all.**

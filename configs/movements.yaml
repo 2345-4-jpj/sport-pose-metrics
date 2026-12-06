@@ -36,6 +36,9 @@ movements:
         axis: vertical
         a: shoulder_mid
         b: hip_mid
+    dynamics:
+      joints: [hip, knee]
+      smooth_frames: 3
     rubric:
       depth:
         label_zh: "下蹲深度"
@@ -66,9 +69,14 @@ movements:
     label: "Push-up"
     primary: elbow
     reps:
-      up_threshold: 160
-      down_threshold: 95
-      smooth_frames: 5
+      # 校准记录：原先 up_threshold=160 / down_threshold=95 在一段真实素材上
+      # 识别出 0 次——该受试者顶到位时肘角只到 161°，平滑后刚好压在阈值边缘。
+      # 用那段数据的 per_frame.csv 做网格搜索后改为 150 / 100 / smooth 3，
+      # 同一段素材稳定识别出 3 次（最浅 88-99°）。
+      # 这仍然是单样本校准，换人换机位需要重新核对。
+      up_threshold: 150
+      down_threshold: 100
+      smooth_frames: 3
       min_rep_sec: 0.5
       min_amplitude: 35
     signals:
@@ -76,15 +84,17 @@ movements:
         type: joint_angle
         left: [shoulder_l, elbow_l, wrist_l]
         right: [shoulder_r, elbow_r, wrist_r]
-      body:
-        type: tilt
-        axis: horizontal
-        a: shoulder_mid
-        b: ankle_mid
-      hip:
+      # 身体成线：肩-髋-踝三点夹角，180 度 = 完全伸直。
+      # 用三点角而不是"相对水平面的倾角"——倾角的 0 度才代表水平，
+      # 早期版本把目标区间写成 165-180 导致任何平板支撑都判 0 分。
+      # 三点角还能直接反映髋部塌陷：塌陷时这个角明显小于 180。
+      bodyline:
         type: joint_angle
-        left: [shoulder_l, hip_l, knee_l]
-        right: [shoulder_r, hip_r, knee_r]
+        left: [shoulder_l, hip_l, ankle_l]
+        right: [shoulder_r, hip_r, ankle_r]
+    dynamics:
+      joints: [elbow]
+      smooth_frames: 3
     rubric:
       depth:
         label_zh: "下压深度"
@@ -94,7 +104,7 @@ movements:
         weight: 0.40
       bodyline:
         label_zh: "身体成线"
-        metric: body_min
+        metric: bodyline_min
         target: [165, 180]
         tolerance: 20
         weight: 0.25
@@ -110,3 +120,122 @@ movements:
         target: [1.2, 6.0]
         tolerance: 2.0
         weight: 0.15
+
+  # Full-depth barbell squat (thigh below parallel).
+  # Differs from `squat` only in the depth band and the accepted trunk lean:
+  # a back squat is supposed to pass parallel and to lean more than a
+  # bodyweight squat to parallel. Kept as a separate entry on purpose — the
+  # check "is the depth right" is meaningless without saying which squat.
+  squat_deep:
+    label: "Squat (full depth, barbell)"
+    primary: knee
+    reps:
+      up_threshold: 160
+      down_threshold: 80
+      smooth_frames: 5
+      min_rep_sec: 0.6
+      min_amplitude: 25
+    signals:
+      knee:
+        type: joint_angle
+        left: [hip_l, knee_l, ankle_l]
+        right: [hip_r, knee_r, ankle_r]
+      hip:
+        type: joint_angle
+        left: [shoulder_l, hip_l, knee_l]
+        right: [shoulder_r, hip_r, knee_r]
+      trunk:
+        type: tilt
+        axis: vertical
+        a: shoulder_mid
+        b: hip_mid
+    dynamics:
+      joints: [hip, knee]
+      smooth_frames: 3
+    rubric:
+      depth:
+        label_zh: "下蹲深度"
+        metric: min_primary
+        target: [45, 95]
+        tolerance: 20
+        weight: 0.35
+      symmetry:
+        label_zh: "左右对称"
+        metric: symmetry_diff
+        target: [0, 8]
+        tolerance: 12
+        weight: 0.25
+      tempo:
+        label_zh: "离心控制"
+        metric: descent_sec
+        target: [0.6, 2.5]
+        tolerance: 1.2
+        weight: 0.20
+      posture:
+        label_zh: "躯干姿态"
+        metric: trunk_max
+        target: [5, 50]
+        tolerance: 20
+        weight: 0.20
+
+  # 羽毛球头顶挥拍（杀球 / 高远球）
+  # 与深蹲的关键差别：这不是周期性的往复动作，而是一次快速发力。
+  # 因此除了角度，还要看"角速度峰值"和"发力时序"（动力学链）。
+  #
+  # 阈值说明：下面所有区间都是占位值，尚未用真实数据校准。
+  # 杀球的肩内旋峰值角速度可达 1000-2000 deg/s，30fps 采样会低估这个数，
+  # 想测准必须 60-120fps 拍摄。见 scripts/framerate_study.py。
+  badminton_smash:
+    label: "Badminton overhead swing"
+    primary: arm
+    reps:
+      up_threshold: 150
+      down_threshold: 100
+      smooth_frames: 3
+      min_rep_sec: 0.15
+      min_amplitude: 40
+    signals:
+      # 上臂相对躯干的夹角：准备时约 60-90 度，击球点约 160-175 度
+      arm:
+        type: joint_angle
+        left: [hip_l, shoulder_l, elbow_l]
+        right: [hip_r, shoulder_r, elbow_r]
+      # 肘关节屈伸
+      elbow:
+        type: joint_angle
+        left: [shoulder_l, elbow_l, wrist_l]
+        right: [shoulder_r, elbow_r, wrist_r]
+      # 躯干相对骨盆的旋转（真正的三维量，需要世界坐标）
+      trunk_twist:
+        type: twist
+        a: [hip_l, hip_r]
+        b: [shoulder_l, shoulder_r]
+    dynamics:
+      joints: [trunk_twist, arm, elbow]
+      order: [trunk_twist, arm, elbow]
+      smooth_frames: 3
+    rubric:
+      swing_range:
+        label_zh: "挥拍幅度"
+        metric: arm_rom
+        target: [80, 130]
+        tolerance: 30
+        weight: 0.30
+      extension:
+        label_zh: "击球点伸展"
+        metric: elbow_max
+        target: [150, 180]
+        tolerance: 20
+        weight: 0.20
+      trunk_rotation:
+        label_zh: "躯干转体"
+        metric: trunk_twist_rom
+        target: [25, 75]
+        tolerance: 25
+        weight: 0.25
+      swing_speed:
+        label_zh: "挥拍角速度"
+        metric: arm_peak_vel
+        target: [500, 2200]
+        tolerance: 400
+        weight: 0.25
