@@ -168,20 +168,30 @@ def view_consistency(declared: Optional[str], median_heading: Optional[float]) -
     flexion angles, which collapse to noise on a front or rear view. A config
     silently scoring zero because the camera was in the wrong place is the most
     expensive kind of mistake: it looks like a result.
+
+    The tolerance is 30 deg, not 45. A segment filmed at angle theta to the image
+    plane is foreshortened by cos(theta): at 30 deg that is 13%, at 41 deg it is
+    25%, and 25% of a limb length turns into a systematically short limb and an
+    arm angle that never reaches its true range. Measured on a clip shot at
+    40.9 deg, the thigh came out at 0.73 of torso against an expected 0.8-1.0 —
+    which is cos(40.9) = 0.756 to within measurement error. The threshold exists
+    to catch exactly that, so it has to be tight enough to fire before the
+    foreshortening becomes the dominant error.
     """
     if not declared or median_heading is None:
         return None
     heading = median_heading
-    if declared == "frontal" and heading > 45.0:
+    if declared == "frontal" and heading > 30.0:
         return (
             "this movement expects a front or rear view, but the pelvis line points "
             f"{heading:.0f} deg away from the image horizontal — the clip looks side-on, "
             "so knee valgus, pelvic obliquity and lateral lean are not measurable here"
         )
-    if declared == "sagittal" and heading < 45.0:
+    if declared == "sagittal" and heading < 60.0:
         return (
-            "this movement expects a side view, but the pelvis line lies across the image "
-            f"({heading:.0f} deg from horizontal) — the clip looks front or rear-on, so "
-            "flexion angles and depth are foreshortened; use a *_rear movement instead"
+            "this movement expects a side view, but the pelvis line lies only "
+            f"{heading:.0f} deg from the image horizontal — the clip is oblique, so every "
+            f"limb is foreshortened by about {100 * (1 - np.cos(np.radians(heading))):.0f}% "
+            "and flexion angles read short; film within 30 deg of a true side view"
         )
     return None

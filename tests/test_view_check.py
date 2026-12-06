@@ -50,18 +50,29 @@ def test_frontal_config_warns_on_a_side_on_clip():
 
 def test_frontal_config_accepts_a_frontal_clip():
     assert view_consistency("frontal", 5.0) is None
-    assert view_consistency("frontal", 40.0) is None
+    assert view_consistency("frontal", 25.0) is None
 
 
 def test_sagittal_config_warns_on_a_frontal_clip():
     warning = view_consistency("sagittal", 10.0)
     assert warning is not None
-    assert "*_rear" in warning
+    assert "foreshortened" in warning
 
 
 def test_sagittal_config_accepts_a_side_on_clip():
     assert view_consistency("sagittal", 90.0) is None
-    assert view_consistency("sagittal", 50.0) is None
+    assert view_consistency("sagittal", 65.0) is None
+
+
+def test_sagittal_config_rejects_oblique_clips():
+    """At 41 deg limbs are foreshortened about 25%; that is not a side view.
+
+    Measured on a real clip shot at 40.9 deg, the thigh came out at 0.73 of
+    torso length against 0.8-1.0 expected, matching cos(40.9) = 0.756.
+    """
+    warning = view_consistency("sagittal", 41.0)
+    assert warning is not None
+    assert "25%" in warning
 
 
 def test_no_declared_view_means_no_warning():
